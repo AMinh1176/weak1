@@ -1,0 +1,41 @@
+graph TD
+    %% Client / User
+    User((User / Browser))
+---
+    subgraph Frontend_Layer [Frontend — Next.js]
+        NextJS[Next.js App<br/>SSR / CSR / App Router]
+    end
+---
+    subgraph Backend_Layer [Backend — NestJS]
+        NestJS[NestJS API<br/>Auth Guard / Business Logic]
+    end
+---
+    subgraph Infrastructure_Layer [Infrastructure]
+        Postgres[(PostgreSQL ≥ 15<br/>Persistent Data)]
+        Redis[(Redis ≥ 7<br/>Cache / Session)]
+        MinIO[(MinIO<br/>Object Storage — S3 Compatible)]
+    end
+---
+    subgraph DevOps_Layer [DevOps]
+        GitLabCI[GitLab CI/CD<br/>lint → test → build → deploy]
+    end
+
+    %% Request flow
+    User -->|1. Request + JWT / Cookie| NextJS
+    NextJS -->|2. API Call / Proxy| NestJS
+
+    %% Backend interactions
+    NestJS -->|3. Check Cache / Session| Redis
+    NestJS -->|4. Query / Persist| Postgres
+    NestJS -->|5. Upload / Get Files| MinIO
+
+    %% CI/CD
+    GitLabCI -.->|Deploy staging / prod| NextJS
+    GitLabCI -.->|Deploy staging / prod| NestJS
+
+    %% Styling
+    style User fill:#f9f,stroke:#333,stroke-width:2px
+    style GitLabCI fill:#fca,stroke:#f66,stroke-dasharray: 5 5
+    style Postgres fill:#336791,color:#fff
+    style Redis fill:#d82c20,color:#fff
+    style MinIO fill:#c33,color:#fff

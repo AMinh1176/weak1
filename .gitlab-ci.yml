@@ -1,0 +1,126 @@
+stages:
+  - lint
+  - test
+  - build
+  - deploy
+
+variables:
+  NODE_VERSION: "20"
+  NODE_ENV: test
+
+# ── Cache node_modules giữa các jobs ──────────────────────────────────────
+.node_cache: &node_cache
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - node_modules/
+      - client/node_modules/
+      - server/node_modules/
+      - e2e/node_modules/
+
+# ── Lint ──────────────────────────────────────────────────────────────────
+lint:
+  stage: lint
+  image: node:20-alpine
+  <<: *node_cache
+  script:
+    - npm ci
+    - npm run lint --workspaces --if-present
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+# ── Unit tests ────────────────────────────────────────────────────────────
+unit_test:
+  stage: test
+  image: node:20-alpine
+  <<: *node_cache
+  script:
+    - npm ci
+    - npm run coverage
+  coverage: '/Statements\s*:\s*([\d.]+)%/'
+  artifacts:
+    when: always
+    paths:
+      - coverage/
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/cobertura-coverage.xml
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+# ── E2E tests (Playwright) ────────────────────────────────────────────────
+e2e_test:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.44.0-jammy
+  script:
+    - npm ci
+    - npm run test --workspace=e2e --if-present
+  artifacts:
+    when: always
+    paths:
+      - e2e/test-results/
+      - e2e/playwright-report/
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+# ── Build ─────────────────────────────────────────────────────────────────
+build:client:
+  stage: build
+  image: node:20-alpine
+  <<: *node_cache
+  script:
+    - npm ci
+    - npm run build --workspace=client --if-present
+  artifacts:
+    paths:
+      - client/.next/
+    expire_in: 1 hour
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+build:server:
+  stage: build
+  image: node:20-alpine
+  <<: *node_cache
+  script:
+    - npm ci
+    - npm run build --workspace=server --if-present
+  artifacts:
+    paths:
+      - server/dist/
+    expire_in: 1 hour
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+# ── Deploy staging (auto) ─────────────────────────────────────────────────
+deploy:staging:
+  stage: deploy
+  image: node:20-alpine
+  environment:
+    name: staging
+    url: $STAGING_URL
+  script:
+    - echo "Deploy to staging..."
+    # Thêm lệnh deploy thực tế ở đây (Railway, Render, Fly.io, v.v.)
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+# ── Deploy production (manual gate) ──────────────────────────────────────
+deploy:production:
+  stage: deploy
+  image: node:20-alpine
+  environment:
+    name: production
+    url: $PRODUCTION_URL
+  script:
+    - echo "Deploy to production..."
+    # Thêm lệnh deploy thực tế ở đây
+  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
